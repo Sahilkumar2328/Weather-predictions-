@@ -1,0 +1,69 @@
+import requests
+import sqlite3
+from datetime import datetime
+
+API_KEY = "API_KEY"  # Get from https://openweathermap.org/api
+BASE_URL = "https://api.openweathermap.org/data/2.5/weather"
+
+conn = sqlite3.connect("weather_data.db")
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS weather (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    city TEXT,
+    temperature REAL,
+    description TEXT,
+    date_time TEXT
+)
+""")
+conn.commit()
+
+def fetch_weather(city):
+    params = {"q": city, "appid": API_KEY, "units": "metric"}
+    response = requests.get(BASE_URL, params=params)
+    if response.status_code == 200:
+        data = response.json()
+        temp = data["main"]["temp"]
+        desc = data["weather"][0]["description"]
+        return temp, desc
+    else:
+        print("Error: City not found")
+        return None, None
+
+def save_weather(city, temp, desc):
+    date_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute("INSERT INTO weather (city, temperature, description, date_time) VALUES (?, ?, ?, ?)",
+                   (city, temp, desc, date_time))
+    conn.commit()
+
+def show_history():
+    cursor.execute("SELECT city, temperature, description, date_time FROM weather ORDER BY date_time DESC")
+    rows = cursor.fetchall()
+    if rows:
+        print("\n=== Weather History ===")
+        for row in rows:
+            print(f"{row[3]} | {row[0]} | {row[1]}°C | {row[2]}")
+    else:
+        print("No history found.")
+
+while True:
+    print("\n1. Get Weather")
+    print("2. Show History")
+    print("3. Exit")
+    choice = input("Enter choice: ")
+
+    if choice == "1":
+        city = input("Enter city: ")
+        temp, desc = fetch_weather(city)
+        if temp is not None:
+            print(f"\nWeather in {city}: {temp}°C, {desc}")
+            save_weather(city, temp, desc)
+    elif choice == "2":
+        show_history()
+    elif choice == "3":
+        break
+    else:
+        print("Invalid choice!")
+
+conn.close()
